@@ -9,6 +9,10 @@ XLua is developed internally by Laminar Research and is intended to help our int
 XLua is **not** meant to be an "official" Lua plugin for X-Plane, and it definitely does not replace any of the existing Lua plugins, all of which have significantly more features than XLua itself.
 
 ## Release Notes
+**1.3.8b1 - 2026-10-22**
+* Experimental rebuild of the stable XLua 1.3.7r5 host code with LuaJIT commit `c6ffc141a8762b41703f9287d63d93622a13dd8f` (`LuaJIT 2.1.1788856981`).
+* Keeps all XLua 1.3.7r5 performance and stability changes unchanged so testing can isolate the LuaJIT update from XLua 2 host-side changes.
+
 **1.3.7r5 - 2026-09-05**
 * Add a plugin menu item that shows the current LuaJIT runtime state as `JIT: On` / `JIT: Off` and toggles the same runtime state as `xlua/jit_enabled` and `xlua/jit_toggle`.
 * Move volatile macOS, Linux, and Windows build intermediates under `XLUA_BUILD_ROOT` so source/documentation/deploy files can stay in synced checkouts without high-churn build output.
@@ -97,12 +101,16 @@ archive and its machine-readable manifest from the four release-owned files in
 and every other aircraft-owned file.
 
 ```bash
-python3 tools/package_toolkit_release.py --output dist --release-tag r1.3.7r5
+python3 tools/package_toolkit_release.py --output dist \
+  --release-tag r1.3.8b1 --channel beta
 ```
 
 Upload both generated files to the matching GitHub Release. The Toolkit
 installs the package under an explicitly selected Zibo or LevelUp aircraft and
 preserves the aircraft-specific `plugins/xlua/scripts` tree.
+Beta packages use Toolkit manifest schema 3 and retire known XLua 1 and XLua 2
+runtime binaries, preventing a runtime switch from leaving a second plugin
+binary behind. Stable packages continue to use schema 1.
 The release tag must match the version compiled into XLua (an optional leading
 `r` or `v` is accepted); beta releases therefore require their own matching
 source version and prerelease tag.

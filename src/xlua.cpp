@@ -3,7 +3,12 @@
 //	See LICENSE.txt for the full terms of the license.
 
 
-#define VERSION "1.3.7r5"
+#define VERSION "1.3.8b1"
+
+#if defined(__GNUC__)
+__attribute__((used))
+#endif
+static const char kXluaBuildVersion[] = VERSION;
 
 #include <stdio.h>
 #include <string.h>
