@@ -1,12 +1,14 @@
 # Fork History
 
-## Unreleased Development Integration (2026-11-28)
+## 2.0.1-r2-opt6 (2026-11-28)
 
 - Integrates Laminar master `b4c4544` and the updated six-commit optimization series from PR #35.
 - Preserves upstream interpreter ownership, failed-module muting, SDK/glue updates and traceback improvements.
 - Retains opt5 LuaJIT `c6ffc141` and the existing Windows, Linux and universal macOS libraries without rebuilding LuaJIT.
-- Uses `2.0.1-r2-opt-dev` to distinguish local development builds from published packages.
-- No release, MTK catalog update or simulator deployment is part of this integration.
+- Builds Windows x64, Linux x64 and universal macOS (x86_64 + arm64) locally, without GitHub Actions.
+- Includes standalone and Maintenance Toolkit schema-3 packages; aircraft scripts remain protected.
+- Experimental prerelease: no X-Plane runtime, aircraft compatibility or performance validation has been performed.
+- No MTK catalog change or simulator deployment is included.
 
 **2.0.0b3-opt5 - 10/12/2026**
 * Rebases the optimized runtime onto Laminar Research XLua 2.0.0b3 (`58360d9`).
