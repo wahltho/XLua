@@ -8,6 +8,15 @@ XLua is developed internally by Laminar Research and is intended to help our int
 
 XLua is **not** meant to be an "official" Lua plugin for X-Plane, and it definitely does not replace any of the existing Lua plugins, all of which have significantly more features than XLua itself.
 
+## Fork Development Status
+
+This unpublished development build integrates Laminar master `b4c4544` (2026-11-28)
+and the six host-side optimizations from PR #35. It retains the opt5 LuaJIT
+commit `c6ffc141` (`LuaJIT 2.1.1788856981`) and its existing prebuilt libraries.
+The runtime identifies itself as `2.0.1-r2-opt-dev`; this is not a new release.
+Platform build validation is separate from X-Plane runtime compatibility testing.
+See [CHANGELOG.md](CHANGELOG.md) for the retained fork history.
+
 ## Release Notes
 
 See [`CHANGELOG.md`](CHANGELOG.md). The release zip includes it at the top level.
