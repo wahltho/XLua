@@ -3,7 +3,7 @@
 //	See LICENSE.txt for the full terms of the license.
 
 
-#define VERSION "1.3.7r5"
+#define VERSION "1.3.7r6"
 
 #include <stdio.h>
 #include <string.h>
@@ -499,7 +499,7 @@ static void MenuHandler(void* menuRef, void* itemRef)
 			ResetState(reset_cmd, xplm_CommandBegin, nullptr);
 			break;
 		case MI_ToggleJit:
-			xlua_toggle_jit_runtime();
+			xlua_toggle_jit_runtime("menu");
 			break;
 	}
 }

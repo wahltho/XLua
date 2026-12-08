@@ -42,7 +42,7 @@ void InitScripts(void);
 void CleanupScripts(void);
 void xlua_flush_log_queue(void);
 bool xlua_is_jit_runtime_enabled(void);
-void xlua_set_jit_runtime_enabled(bool enable);
-void xlua_toggle_jit_runtime(void);
+void xlua_set_jit_runtime_enabled(bool enable, const char* source);
+void xlua_toggle_jit_runtime(const char* source);
 
 #endif /* xpfuncs_h */

@@ -78,16 +78,25 @@ bool xlua_is_jit_runtime_enabled(void)
 	return g_jit_enabled != 0;
 }
 
-void xlua_set_jit_runtime_enabled(bool enable)
+void xlua_set_jit_runtime_enabled(bool enable, const char* source)
 {
+	const bool was_enabled = xlua_is_jit_runtime_enabled();
 	g_jit_enabled = enable ? 1 : 0;
+	if (was_enabled != enable)
+	{
+		// State changes remain visible even when Lua logging is disabled.
+		char buf[128];
+		snprintf(buf, sizeof(buf), "XLua: JIT setting %s -> %s (source: %s)\n",
+			was_enabled ? "ON" : "OFF", enable ? "ON" : "OFF", source);
+		XPLMDebugString(buf);
+	}
 	xlua_apply_jit_setting(g_jit_enabled != 0);
 	xlua_update_jit_menu_item(g_jit_enabled != 0);
 }
 
-void xlua_toggle_jit_runtime(void)
+void xlua_toggle_jit_runtime(const char* source)
 {
-	xlua_set_jit_runtime_enabled(!xlua_is_jit_runtime_enabled());
+	xlua_set_jit_runtime_enabled(!xlua_is_jit_runtime_enabled(), source);
 }
 
 static void xlua_set_log_enabled(void* /*ref*/, int value)
@@ -98,7 +107,7 @@ static void xlua_set_log_enabled(void* /*ref*/, int value)
 
 static void xlua_set_jit_enabled(void* /*ref*/, int value)
 {
-	xlua_set_jit_runtime_enabled(value != 0);
+	xlua_set_jit_runtime_enabled(value != 0, "dataref");
 }
 
 static int xlua_log_toggle_cb(XPLMCommandRef /*inCommand*/, XPLMCommandPhase inPhase, void* /*inRefcon*/)
@@ -117,7 +126,7 @@ static int xlua_jit_toggle_cb(XPLMCommandRef /*inCommand*/, XPLMCommandPhase inP
 {
 	if (inPhase != xplm_CommandBegin)
 		return 1;
-	xlua_toggle_jit_runtime();
+	xlua_toggle_jit_runtime("command");
 	return 1;
 }
 
