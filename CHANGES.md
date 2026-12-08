@@ -7,6 +7,12 @@ for script-heavy aircraft (e.g., Zibo).
 * Clarify that the optimized XLua 2 Beta requires X-Plane 12.4.4 or newer and does not load on X-Plane 12.4.3.
 * Document the resulting Windows loader error and distinguish downstream missing-dataref messages from the original XLua load failure.
 
+## 1.3.7r6 (2026-12-08)
+* Build all three platforms locally; the macOS universal binary targets macOS 12.0 or newer.
+* Log JIT setting transitions with old/new state and the access path (menu, command, or dataref), independently of the Lua logging toggle.
+* Suppress same-state messages while preserving the existing apply behavior; add focused regression tests.
+* Keep the existing LuaJIT libraries and runtime behavior; this is diagnostic logging, not a fix for the reported unexpected JIT activation or performance cost.
+
 ## 1.3.7r5
 * Add a plugin-menu `JIT: On` / `JIT: Off` item that shows and toggles the same runtime state as `xlua/jit_enabled` and `xlua/jit_toggle`.
 * Move volatile platform build intermediates under `XLUA_BUILD_ROOT` while keeping source, documentation, deploy payloads, and release artifacts in their existing repo locations.
