@@ -1,10 +1,11 @@
 # Fork History
 
-## 2.0.1-r2-opt7-dev (unreleased)
+## 2.0.1-r2-opt7 (2026-12-20)
 
 - Integrates Laminar master `9af694c`, including the new XLua API tests, callback, timer, command and dataref fixes and mobile support.
 - Retains the six host-side optimizations and the existing LuaJIT `c6ffc141` libraries. Adapts module discovery to upstream mobile loading and cached error paths to the new logging API.
-- Local builds and test harness validation only; no release or simulator compatibility claim.
+- Local builds and test harness validation only; no simulator compatibility claim.
+- Standalone and MTK schema-3 beta archives, preserving aircraft-owned scripts and recognized predecessor hashes including opt6 and stable 1.3.7r6.
 
 ## 2.0.1-r2-opt6 (2026-11-28)
 
