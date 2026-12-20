@@ -36,7 +36,12 @@ public:
 	int get_capture(void) const { return origRefconRegIndex; }
 	// True if the record has no refcon value and no closure.
 	bool is_empty(void) const;
+	// The main state of the interpreter. Callbacks run on it, never on a coroutine thread: a coroutine can be
+	// suspended when the callback comes, or it can end and be collected.
 	lua_State* L = nullptr;
+	// The thread that made the registration call, which can be a coroutine. Use it only during that call, to read
+	// the arguments from its stack. After the call it can point to a collected thread.
+	lua_State* caller_L = nullptr;
 	// The registry index of the closure in each slot, or LUA_REFNIL. The generator gives each callback a slot: its
 	// position among the callbacks that share its refcon. The thunk for a callback knows its slot.
 	std::array<int, kMaxCallbackSlots> slots;
@@ -50,8 +55,17 @@ private:
 
 std::string get_log_prefix(char l='I');
 std::filesystem::path get_current_script_path(lua_State* L);
+// The XLua major version that the script in L asks for.
+int get_xlua_compat_major(lua_State* L);
 
-int log_message(lua_State *L, char const* format, ...);
+enum class xlua_log_level { debug, info, warn, error };
+
+// Desktop ignores the level: the E/I letter there comes from whether L has a live stack. On mobile the level is what
+// reaches the sim log, and each call becomes exactly one sim log entry.
+int log_message(xlua_log_level level, lua_State *L, char const* format, ...);
+#if MOBILE
+void write_sim_log(xlua_log_level level, std::string text);
+#endif
 
 std::shared_ptr<notify_cb_t> wrap_lua_func_no_userref(lua_State* L, int idx, std::string const& cb_typename);
 lua_State* setup_lua_callback(notify_cb_t const* cb, int slot);
@@ -112,10 +126,9 @@ void xlua_pushuserdata(lua_State * state, T data)
 
 void xlua_persist_userref(lua_State* L, std::shared_ptr<notify_cb_t> cb);
 
-// Make sure that L has its XLua state. lua_close destroys the state, and with it the persisted callbacks,
-// command handlers and timers of L. xlua_persist_userref attaches the state itself. Call this before you
-// keep any other per-interpreter data that the state must clean up.
-void xlua_vm_state_attach(lua_State* L);
+// The main state of the interpreter of L. L can be a coroutine thread of that interpreter. Keep this state, not L,
+// for anything that runs after the current call returns.
+lua_State* xlua_main_state(lua_State* L);
 
 // Mark L as dead. Its callbacks stay registered, so the refcons that XPLM holds stay valid, but no
 // callback runs Lua code in L after this. Its timers are removed. Use this for a module that failed to
@@ -128,14 +141,20 @@ void xlua_callback_cleanup(lua_State* L);
 bool xlua_is_callback_valid(notify_cb_t const* probe_cb);
 void xlua_callback_shutdown(void);
 
-// Install a panic handler that logs the unprotected-Lua-error context (the
-// error message, the script path) before LuaJIT's default abort fires. Call
-// this once on every fresh lua_State produced by luaL_newstate().
+// Call this once on every fresh lua_State produced by luaL_newstate(), before any other XLua call on it.
 //
+// It installs a panic handler that logs the unprotected-Lua-error context (the
+// error message, the script path) before LuaJIT's default abort fires.
 // Without this, an unprotected Lua throw (a luaL_check* called outside any
 // pcall, a lua_error from a bad host binding, etc.) hits LuaJIT's default
 // panic which exit()s the sim with no diagnostic — silently killing the
 // process mid-frame and obscuring which script triggered the fault.
+//
+// It also makes the XLua state of the interpreter. The state keeps the main state of the interpreter, and
+// lua_close destroys it, and with it the persisted callbacks, command handlers and timers of L.
+void xlua_init_interp(lua_State* L);
+
+// The old name of xlua_init_interp. Some hosts still call it.
 void xlua_install_panic_handler(lua_State* L);
 
 #endif

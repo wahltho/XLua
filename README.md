@@ -10,15 +10,15 @@ XLua is **not** meant to be an "official" Lua plugin for X-Plane, and it definit
 
 ## Fork Release Status
 
-This experimental prerelease integrates Laminar master `b4c4544` (2026-11-28)
+This unreleased development build integrates Laminar master `9af694c` (2026-12-18)
 and the six host-side optimizations from PR #35. It retains the opt5 LuaJIT
 commit `c6ffc141` (`LuaJIT 2.1.1788856981`) and its existing prebuilt libraries.
-The runtime identifies itself as `2.0.1-r2-opt6`. Windows x64, Linux x64 and
+The runtime identifies itself as `2.0.1-r2-opt7-dev`. Windows x64, Linux x64 and
 universal macOS (x86_64 + arm64) binaries are built locally, without GitHub Actions.
 Platform build validation is separate from X-Plane runtime compatibility testing.
 This is an unofficial fork, not a Laminar Research or Zibo Mod release. It has
 not been validated in X-Plane; do not assume the earlier XLua 2 compatibility
-reports or EFB/AviTab issues are resolved. Stable XLua 1.3.7r5 remains available.
+reports or EFB/AviTab issues are resolved. Stable XLua 1.3.7r6 remains available.
 See [CHANGELOG.md](CHANGELOG.md) for the retained fork history.
 
 ## Release Notes
@@ -208,7 +208,7 @@ This returns true if the timer function will run at any time in the future.  It 
 
 `get_timer_remaining(func)`
 
-This returns the number of seconds remaining before the given timer function will be called. If the timer function has not been registered, false is returned.
+This returns the number of seconds remaining before the given timer function will be called. If the timer function has not been registered, 0 is returned. If the timer is not scheduled (for example, after `stop_timer`), -1 is returned.
 
 ### Debugging facilities
 

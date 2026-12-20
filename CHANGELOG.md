@@ -1,5 +1,11 @@
 # Fork History
 
+## 2.0.1-r2-opt7-dev (unreleased)
+
+- Integrates Laminar master `9af694c`, including the new XLua API tests, callback, timer, command and dataref fixes and mobile support.
+- Retains the six host-side optimizations and the existing LuaJIT `c6ffc141` libraries. Adapts module discovery to upstream mobile loading and cached error paths to the new logging API.
+- Local builds and test harness validation only; no release or simulator compatibility claim.
+
 ## 2.0.1-r2-opt6 (2026-11-28)
 
 - Integrates Laminar master `b4c4544` and the updated six-commit optimization series from PR #35.
