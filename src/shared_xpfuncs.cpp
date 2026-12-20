@@ -1,11 +1,12 @@
 #include "shared_xpfuncs.h"
 
 #include "xptimers.h"
-#if !MOBILE
-	#include "xlua_command_bindings.h"
-#endif
+#include "xlua_command_bindings.h"
 
 #include "XPLMUtilities.h"
+#if MOBILE
+	#include "UTL_Debug_Log.h"
+#endif
 
 #include <memory>
 #include <cassert>
@@ -18,7 +19,7 @@ int notify_cb_t::nilRefCount = -100;
 // can be destroyed after the static destructors run.
 static std::unordered_set<notify_cb_t const*>& s_live_callbacks = *new std::unordered_set<notify_cb_t const*>;
 
-notify_cb_t::notify_cb_t(lua_State* inL, int s) : L(inL), origRefconRegIndex(s)
+notify_cb_t::notify_cb_t(lua_State* inL, int s) : L(xlua_main_state(inL)), caller_L(inL), origRefconRegIndex(s)
 {
 	s_live_callbacks.insert(this);
 	slots.fill(LUA_REFNIL);
@@ -75,24 +76,51 @@ std::shared_ptr<notify_cb_t> capture_lua_value(lua_State* L, int idx)
 	return std::make_shared<notify_cb_t>(L, luaL_ref(L, LUA_REGISTRYINDEX));
 }
 
-int log_message(lua_State *L, char const* const format, ...)
+#if MOBILE
+static xplane_log_priority to_sim_log_priority(xlua_log_level level)
+{
+	switch (level)
+	{
+		case xlua_log_level::debug:	return xplane_log_debug;
+		case xlua_log_level::info:	return xplane_log_info;
+		case xlua_log_level::warn:	return xplane_log_warn;
+		case xlua_log_level::error:	return xplane_log_error;
+	}
+	return xplane_log_error;
+}
+
+void write_sim_log(xlua_log_level level, std::string text)
+{
+	while (!text.empty() && text.back() == '\n')
+		text.pop_back();
+	xplane_log_write(to_sim_log_priority(level), "LUA", "%s", text.c_str());
+}
+#endif
+
+int log_message([[maybe_unused]] xlua_log_level level, lua_State *L, char const* const format, ...)
 {
 	char buffer[2048];
+#if MOBILE
+	std::string entry;
+#else
 	char lp = 'I';
 	std::string prefix(get_log_prefix());
+#endif
 
 	if (L != nullptr)
 	{
 		lua_Debug ar = {};
 		char const* line_prefix = "";
 
-		for (int level = 0; lua_getstack(L, level, &ar); ++level)
+		for (int stack_level = 0; lua_getstack(L, stack_level, &ar); ++stack_level)
 		{
+#if !MOBILE
 			if (lp == 'I')
 			{
 				lp = 'E';
 				prefix = get_log_prefix(lp);
 			}
+#endif
 
 			lua_getinfo(L, "nSl", &ar);
 
@@ -111,8 +139,12 @@ int log_message(lua_State *L, char const* const format, ...)
 				snprintf(buffer, sizeof(buffer), "%sIn %s on line %d of '%s':\n", line_prefix, ar.name, ar.currentline, source_name);
 			}
 
+#if MOBILE
+			entry += buffer;
+#else
 			XPLMDebugString(prefix.c_str()); XPLMDebugString(buffer);
 			printf("%s", prefix.c_str()); printf("%s", buffer);
+#endif
 			buffer[0] = 0;
 
 			line_prefix = " -> ";
@@ -125,11 +157,15 @@ int log_message(lua_State *L, char const* const format, ...)
 	int result = vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
 
+#if MOBILE
+	write_sim_log(level, entry + buffer);
+#else
 	std::string output(prefix);
 	output += buffer;
 
 	XPLMDebugString(output.c_str());
 	printf("%s", output.c_str());
+#endif
 
 	return result;
 }
@@ -138,24 +174,24 @@ bool wrap_next_lua_func(std::shared_ptr<notify_cb_t> cb_record, int func_stack_i
 {
 	assert(slot >= 0 && slot < kMaxCallbackSlots);
 
-	if (!lua_isfunction(cb_record->L, func_stack_idx) && !lua_isnil(cb_record->L, func_stack_idx))
+	if (!lua_isfunction(cb_record->caller_L, func_stack_idx) && !lua_isnil(cb_record->caller_L, func_stack_idx))
 	{
 		std::string extra_msg = cb_typename + " callback must be a function or nil";
-		luaL_argerror(cb_record->L, func_stack_idx, extra_msg.c_str());
+		luaL_argerror(cb_record->caller_L, func_stack_idx, extra_msg.c_str());
 		return false;
 	}
 
-	if (!optional && lua_isnil(cb_record->L, func_stack_idx))
+	if (!optional && lua_isnil(cb_record->caller_L, func_stack_idx))
 	{
 		std::string extra_msg = cb_typename + " callback must be a function";
-		luaL_argerror(cb_record->L, func_stack_idx, extra_msg.c_str());
+		luaL_argerror(cb_record->caller_L, func_stack_idx, extra_msg.c_str());
 		return false;
 	}
 
 	// Now store the registry reference index into the callback array, in the given position.
 	assert(cb_record->slots[slot] == LUA_REFNIL);
-	lua_pushvalue(cb_record->L, func_stack_idx);
-	cb_record->slots[slot] = luaL_ref(cb_record->L, LUA_REGISTRYINDEX);
+	lua_pushvalue(cb_record->caller_L, func_stack_idx);
+	cb_record->slots[slot] = luaL_ref(cb_record->caller_L, LUA_REGISTRYINDEX);
 
 	return (cb_record->slots[slot] != LUA_REFNIL);
 }
@@ -173,7 +209,7 @@ lua_State* setup_lua_callback(notify_cb_t const* cb, int slot)
 	// Do not read *cb before it.
 	if (!xlua_is_callback_valid(cb))
 	{
-		log_message(nullptr, "ERROR: A closure in slot %d was called which was invalid. This is a plugin bug, not a script bug. Please report it.\n",
+		log_message(xlua_log_level::error, nullptr, "ERROR: A closure in slot %d was called which was invalid. This is a plugin bug, not a script bug. Please report it.\n",
 					slot);
 		return nullptr;
 	}
@@ -196,7 +232,7 @@ lua_State* setup_lua_callback(notify_cb_t const* cb, int slot)
 		return cb->L;
 	}
 
-	log_message(cb->L, "ERROR: we did not persist a closure?!?\n");
+	log_message(xlua_log_level::error, cb->L, "ERROR: we did not persist a closure?!?\n");
 	lua_pop(cb->L, 1);
 
 	return nullptr;
@@ -310,9 +346,7 @@ xlua_vm_state::~xlua_vm_state()
 {
 	--s_vm_state_count;
 	// Remove the command handlers first. Each one holds a refcon that points at one of our records.
-#if !MOBILE
 	xlua_command_bindings_cleanup(L);
-#endif
 	xlua_remove_timers_for_state(L);
 	forget_all_callbacks(*this);
 }
@@ -326,44 +360,45 @@ static int vm_state_gc(lua_State* L)
 	return 0;
 }
 
-// Returns the state of L. If L has no state and create is true, this makes one.
-// Returns nullptr after lua_close destroyed the state.
-static xlua_vm_state* vm_state(lua_State* L, bool create)
+// Returns the state of L. xlua_init_interp makes it when the interpreter starts.
+// Returns nullptr after lua_close destroyed the state. That is legal, and quiet.
+// Returns nullptr if the host did not call xlua_init_interp. That is a plugin bug, and loud.
+static xlua_vm_state* vm_state(lua_State* L)
 {
 	lua_pushlightuserdata(L, &s_vm_state_key);
 	lua_rawget(L, LUA_REGISTRYINDEX);
 	auto** ud = static_cast<xlua_vm_state**>(lua_touserdata(L, -1));
 	lua_pop(L, 1);
-	if (ud != nullptr || !create)
-		return ud ? *ud : nullptr;
+	if (ud != nullptr)
+		return *ud;
 
-	lua_pushlightuserdata(L, &s_vm_state_key);
-	ud = static_cast<xlua_vm_state**>(lua_newuserdata(L, sizeof(xlua_vm_state*)));
-	*ud = nullptr;
-	lua_newtable(L);
-	lua_pushcfunction(L, vm_state_gc);
-	lua_setfield(L, -2, "__gc");
-	lua_setmetatable(L, -2);
-	lua_rawset(L, LUA_REGISTRYINDEX);
-	*ud = new xlua_vm_state(L);
-	return *ud;
+	assert(!"The host did not call xlua_init_interp on this interpreter.");
+	static bool s_reported = false;
+	if (!s_reported)
+	{
+		s_reported = true;
+		log_message(xlua_log_level::error, nullptr, "ERROR: XLua has no state for an interpreter. This is a plugin bug, not a script bug. Please report it.\n");
+	}
+	return nullptr;
 }
 
-void xlua_vm_state_attach(lua_State* L)
+lua_State* xlua_main_state(lua_State* L)
 {
-	vm_state(L, true);
+	xlua_vm_state const* vm = vm_state(L);
+	return vm != nullptr ? vm->L : L;
 }
 
 void xlua_vm_set_dead(lua_State* L)
 {
-	vm_state(L, true)->dead = true;
+	if (xlua_vm_state* vm = vm_state(L))
+		vm->dead = true;
 	// The timers of a dead interpreter can never run, so remove them now.
 	xlua_remove_timers_for_state(L);
 }
 
 bool xlua_vm_is_dead(lua_State* L)
 {
-	xlua_vm_state const* vm = vm_state(L, false);
+	xlua_vm_state const* vm = vm_state(L);
 	return vm != nullptr && vm->dead;
 }
 
@@ -381,7 +416,7 @@ void xlua_callback_shutdown(void)
 
 void xlua_callback_cleanup(lua_State* L)
 {
-	if (xlua_vm_state* vm = vm_state(L, false))
+	if (xlua_vm_state* vm = vm_state(L))
 		forget_all_callbacks(*vm);
 }
 
@@ -401,7 +436,7 @@ void xlua_remove_callback(notify_cb_t const* cb)
 	if (!s_live_callbacks.contains(cb))
 		return;
 
-	if (xlua_vm_state* vm = vm_state(cb->L, false))
+	if (xlua_vm_state* vm = vm_state(cb->L))
 	{
 		// Heterogeneous (C++20) lookup so the raw refcon pointer can find its owning shared_ptr.
 		auto it = vm->callbacks.find(cb);
@@ -417,7 +452,7 @@ void xlua_persist_userref(lua_State* L, std::shared_ptr<notify_cb_t> cb)
 	assert(cb);
 	assert(cb->get_capture() != notify_cb_t::kNeverPersist);
 
-	xlua_vm_state* vm = vm_state(L, true);
+	xlua_vm_state* vm = vm_state(L);
 	assert(vm);			// Null only inside lua_close, after the state is gone.
 	if (vm == nullptr)
 		return;
@@ -430,7 +465,7 @@ void xlua_persist_userref(lua_State* L, std::shared_ptr<notify_cb_t> cb)
 	{
 		vm->high_water = count;
 		if (count % 1000 == 0)
-			log_message(nullptr, "%zu callbacks are now persisted by %s.\n",
+			log_message(xlua_log_level::info, nullptr, "%zu callbacks are now persisted by %s.\n",
 						count, get_current_script_path(L).generic_string().c_str());
 	}
 }
@@ -501,16 +536,42 @@ std::optional<int> xlua_checkoptint(lua_State* L, int narg)
 static int xlua_panic_handler(lua_State* L)
 {
 	const char * msg = lua_tostring(L, -1);
-	log_message(L, "FATAL: unprotected Lua error escaped to panic handler.\n");
-	log_message(L, "FATAL:   message: %s\n", msg ? msg : "(no message on stack)");
-	log_message(L, "FATAL: this is a host bug -- Lua errors should never reach panic.\n");
-	log_message(L, "FATAL: please report with the lua script path above and the X-Plane version.\n");
+	log_message(xlua_log_level::error, L, "FATAL: unprotected Lua error escaped to panic handler.\n");
+	log_message(xlua_log_level::error, L, "FATAL:   message: %s\n", msg ? msg : "(no message on stack)");
+	log_message(xlua_log_level::error, L, "FATAL: this is a host bug -- Lua errors should never reach panic.\n");
+	log_message(xlua_log_level::error, L, "FATAL: please report with the lua script path above and the X-Plane version.\n");
 	// Returning continues to LuaJIT's default abort(); the log lines above
 	// turn that abort from a mystery into actionable diagnostics.
 	return 0;
 }
 
-void xlua_install_panic_handler(lua_State* L)
+void xlua_init_interp(lua_State* L)
 {
 	lua_atpanic(L, xlua_panic_handler);
+
+	// A second state would replace the first one in the registry, and the collection of the first one
+	// would remove the callbacks of the interpreter.
+	lua_pushlightuserdata(L, &s_vm_state_key);
+	lua_rawget(L, LUA_REGISTRYINDEX);
+	bool const has_state = !lua_isnil(L, -1);
+	lua_pop(L, 1);
+	assert(!has_state);
+	if (has_state)
+		return;
+
+	// The state keeps L as the main state of the interpreter.
+	lua_pushlightuserdata(L, &s_vm_state_key);
+	auto** ud = static_cast<xlua_vm_state**>(lua_newuserdata(L, sizeof(xlua_vm_state*)));
+	*ud = nullptr;
+	lua_newtable(L);
+	lua_pushcfunction(L, vm_state_gc);
+	lua_setfield(L, -2, "__gc");
+	lua_setmetatable(L, -2);
+	lua_rawset(L, LUA_REGISTRYINDEX);
+	*ud = new xlua_vm_state(L);
+}
+
+void xlua_install_panic_handler(lua_State* L)
+{
+	xlua_init_interp(L);
 }
